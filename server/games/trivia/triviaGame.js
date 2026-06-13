@@ -3,6 +3,8 @@ import { questionPacks } from "./questionPacks.js";
 
 const DEFAULT_QUESTION_SECONDS = 20;
 const DEFAULT_QUESTION_COUNT = 5;
+const REVEAL_SECONDS = 10;
+const DISPLAY_CHOICE_IDS = ["A", "B", "C", "D"];
 
 export const triviaGame = {
   type: "trivia",
@@ -10,6 +12,7 @@ export const triviaGame = {
   getPublicRoomState,
   getPublicPlayerState,
   updateSettings,
+  returnToSetup,
   openLobby,
   startGame,
   nextQuestion,
@@ -63,7 +66,21 @@ function openLobby(room) {
   return { ok: true };
 }
 
+function returnToSetup(room) {
+  const gameState = room.gameState;
+  if (!["setup", "lobby"].includes(gameState.phase)) {
+    return { ok: false, error: "Setup can only be reopened before a round starts." };
+  }
+
+  gameState.phase = "setup";
+  return { ok: true };
+}
+
 function startGame(room, { scheduleReveal }) {
+  if (!["setup", "lobby", "final_scores"].includes(room.gameState.phase)) {
+    return { ok: false, error: "A round is already in progress." };
+  }
+
   if (room.players.size === 0) {
     return { ok: false, error: "At least one player needs to join first." };
   }
@@ -148,7 +165,7 @@ function submitAnswer(room, playerId, choiceId) {
   };
 }
 
-function revealAnswers(room) {
+function revealAnswers(room, { scheduleNext } = {}) {
   const gameState = room.gameState;
   if (gameState.phase !== "answering") return { ok: false };
 
@@ -173,7 +190,8 @@ function revealAnswers(room) {
     results: questionResults
   });
   gameState.phase = "reveal_answer";
-  gameState.deadline = null;
+  gameState.deadline = Date.now() + REVEAL_SECONDS * 1000;
+  gameState.timer = scheduleNext ? scheduleNext(REVEAL_SECONDS * 1000) : null;
   return { ok: true };
 }
 
@@ -195,6 +213,7 @@ function getPublicRoomState(room) {
   return {
     code: room.code,
     gameType: room.gameType,
+    serverNow: Date.now(),
     phase: gameState.phase,
     players: publicPlayers(room),
     settings: publicSettings(gameState, packs),
@@ -203,6 +222,7 @@ function getPublicRoomState(room) {
     questionCount: gameState.questions.length || gameState.settings.questionCount,
     deadline: gameState.deadline,
     answeredCount: gameState.answers.size,
+    mobileHostPlayerId: room.mobileHostPlayerId,
     roundNumber: gameState.roundNumber,
     finalScores: rankedPlayers(room),
     question: question && {
@@ -228,6 +248,7 @@ function getPublicPlayerState(room, player) {
       name: player.name,
       score: player.score,
       rank,
+      isHost: player.id === room.mobileHostPlayerId,
       answer: answer || null
     }
   };
@@ -259,7 +280,9 @@ function clampNumber(value, min, max, fallback) {
 
 function buildQuestionSet(settings) {
   const candidates = shuffle(availableQuestions(settings.selectedPackIds));
-  return candidates.slice(0, Math.min(settings.questionCount, candidates.length));
+  return candidates
+    .slice(0, Math.min(settings.questionCount, candidates.length))
+    .map(randomizeChoiceOrder);
 }
 
 function availableQuestions(selectedPackIds) {
@@ -314,6 +337,23 @@ function resetScores(room) {
 
 function shuffle(items) {
   return [...items].sort(() => Math.random() - 0.5);
+}
+
+function randomizeChoiceOrder(question) {
+  const shuffledChoices = shuffle(question.choices);
+  const choices = shuffledChoices.map((choice, index) => ({
+    ...choice,
+    sourceChoiceId: choice.id,
+    id: DISPLAY_CHOICE_IDS[index] || String(index + 1)
+  }));
+  const correctChoice = choices.find((choice) => choice.sourceChoiceId === question.correctChoiceId);
+
+  return {
+    ...question,
+    choices,
+    sourceCorrectChoiceId: question.correctChoiceId,
+    correctChoiceId: correctChoice?.id || question.correctChoiceId
+  };
 }
 
 function currentQuestion(room) {

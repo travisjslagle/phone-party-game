@@ -1,4 +1,7 @@
+import { generalTriviaPack1 } from "./packs/generalTriviaPack1.js";
+
 export const questionPacks = [
+  generalTriviaPack1,
   {
     id: "starter-mix",
     title: "Starter Mix",

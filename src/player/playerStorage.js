@@ -1,4 +1,5 @@
 const PLAYER_STORAGE_KEY = "phone-party-player";
+export const DEFAULT_ROOM_CODE = "TEST";
 
 export function readSavedPlayer() {
   try {

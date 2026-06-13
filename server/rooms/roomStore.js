@@ -14,6 +14,7 @@ export function createRoomStore() {
         code,
         gameType: game.type,
         hostSocketId,
+        mobileHostPlayerId: null,
         players: new Map(),
         gameState: game.createInitialState()
       };
