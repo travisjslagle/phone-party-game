@@ -8,6 +8,7 @@ export function TriviaPlayer({ room, error }) {
     <section className="phone-panel">
       <RoomHeader room={room} />
       <p className="player-name">{room.me.name}</p>
+      {room.phase === "setup" && <p className="waiting">Host is setting up the next trivia round.</p>}
       {room.phase === "lobby" && <p className="waiting">You're in. Waiting for the host.</p>}
       {room.phase === "answering" && <AnswerPad room={room} />}
       {room.phase === "reveal_answer" && <Reveal room={room} />}
@@ -53,9 +54,11 @@ function Reveal({ room }) {
 function FinalScores({ room }) {
   return (
     <div>
+      <p className="eyebrow">You finished #{room.me.rank}</p>
       <h1>Final Score</h1>
       <p className="score">{room.me.score}</p>
       <PlayerList players={room.players} />
+      <p className="waiting">Waiting for the host to restart or return to the lobby.</p>
     </div>
   );
 }

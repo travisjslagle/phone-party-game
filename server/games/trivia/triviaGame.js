@@ -1,28 +1,66 @@
 import { connectedPlayers, publicPlayers } from "../../rooms/players.js";
-import { questions } from "./questions.js";
+import { questionPacks } from "./questionPacks.js";
 
-const QUESTION_MS = 20_000;
+const DEFAULT_QUESTION_SECONDS = 20;
+const DEFAULT_QUESTION_COUNT = 5;
 
 export const triviaGame = {
   type: "trivia",
   createInitialState,
   getPublicRoomState,
   getPublicPlayerState,
+  updateSettings,
+  openLobby,
   startGame,
   nextQuestion,
+  restartRound,
+  returnToLobby,
   submitAnswer,
   revealAnswers
 };
 
 function createInitialState() {
   return {
-    phase: "lobby",
+    phase: "setup",
+    settings: defaultSettings(),
+    questionPacks,
     currentQuestionIndex: -1,
-    questions,
+    questions: [],
     answers: new Map(),
     deadline: null,
-    timer: null
+    timer: null,
+    roundNumber: 0,
+    roundResults: []
   };
+}
+
+function updateSettings(room, nextSettings = {}) {
+  const gameState = room.gameState;
+  if (!["setup", "lobby"].includes(gameState.phase)) {
+    return { ok: false, error: "Settings can only be changed before a round starts." };
+  }
+
+  const settings = sanitizeSettings({
+    ...gameState.settings,
+    ...nextSettings
+  });
+
+  if (availableQuestions(settings.selectedPackIds).length === 0) {
+    return { ok: false, error: "Select at least one question pack with available questions." };
+  }
+
+  gameState.settings = settings;
+  return { ok: true };
+}
+
+function openLobby(room) {
+  const gameState = room.gameState;
+  if (!["setup", "lobby"].includes(gameState.phase)) {
+    return { ok: false, error: "The lobby can only be opened before a round starts." };
+  }
+
+  gameState.phase = "lobby";
+  return { ok: true };
 }
 
 function startGame(room, { scheduleReveal }) {
@@ -30,6 +68,15 @@ function startGame(room, { scheduleReveal }) {
     return { ok: false, error: "At least one player needs to join first." };
   }
 
+  const questions = buildQuestionSet(room.gameState.settings);
+  if (questions.length === 0) {
+    return { ok: false, error: "Select at least one question pack with available questions." };
+  }
+
+  resetScores(room);
+  room.gameState.roundNumber += 1;
+  room.gameState.questions = questions;
+  room.gameState.roundResults = [];
   startQuestion(room, 0, { scheduleReveal });
   return { ok: true };
 }
@@ -46,6 +93,27 @@ function nextQuestion(room, { scheduleReveal }) {
   }
 
   startQuestion(room, nextIndex, { scheduleReveal });
+  return { ok: true };
+}
+
+function restartRound(room, { scheduleReveal }) {
+  const gameState = room.gameState;
+  clearTimeout(gameState.timer);
+  gameState.deadline = null;
+  gameState.answers = new Map();
+  return startGame(room, { scheduleReveal });
+}
+
+function returnToLobby(room) {
+  const gameState = room.gameState;
+  clearTimeout(gameState.timer);
+  gameState.phase = "lobby";
+  gameState.currentQuestionIndex = -1;
+  gameState.questions = [];
+  gameState.answers = new Map();
+  gameState.deadline = null;
+  gameState.roundResults = [];
+  resetScores(room);
   return { ok: true };
 }
 
@@ -86,13 +154,24 @@ function revealAnswers(room) {
 
   clearTimeout(gameState.timer);
   const question = currentQuestion(room);
-  for (const [playerId, answer] of gameState.answers) {
-    const player = room.players.get(playerId);
-    if (player && answer.choiceId === question.correctChoiceId) {
-      player.score += 100;
-    }
+  const questionResults = [];
+
+  for (const player of room.players.values()) {
+    const answer = gameState.answers.get(player.id);
+    const correct = answer?.choiceId === question.correctChoiceId;
+    if (correct) player.score += 100;
+    questionResults.push({
+      playerId: player.id,
+      choiceId: answer?.choiceId || null,
+      correct
+    });
   }
 
+  gameState.roundResults.push({
+    questionId: question.id,
+    correctChoiceId: question.correctChoiceId,
+    results: questionResults
+  });
   gameState.phase = "reveal_answer";
   gameState.deadline = null;
   return { ok: true };
@@ -100,30 +179,38 @@ function revealAnswers(room) {
 
 function startQuestion(room, index, { scheduleReveal }) {
   const gameState = room.gameState;
+  const questionMs = gameState.settings.questionSeconds * 1000;
   gameState.phase = "answering";
   gameState.currentQuestionIndex = index;
   gameState.answers = new Map();
-  gameState.deadline = Date.now() + QUESTION_MS;
+  gameState.deadline = Date.now() + questionMs;
   clearTimeout(gameState.timer);
-  gameState.timer = scheduleReveal(QUESTION_MS + 250);
+  gameState.timer = scheduleReveal(questionMs + 250);
 }
 
 function getPublicRoomState(room) {
   const gameState = room.gameState;
   const question = currentQuestion(room);
+  const packs = publicQuestionPacks(gameState);
   return {
     code: room.code,
     gameType: room.gameType,
     phase: gameState.phase,
     players: publicPlayers(room),
+    settings: publicSettings(gameState, packs),
+    questionPacks: packs,
     currentQuestionIndex: gameState.currentQuestionIndex,
-    questionCount: gameState.questions.length,
+    questionCount: gameState.questions.length || gameState.settings.questionCount,
     deadline: gameState.deadline,
     answeredCount: gameState.answers.size,
+    roundNumber: gameState.roundNumber,
+    finalScores: rankedPlayers(room),
     question: question && {
       id: question.id,
       prompt: question.prompt,
       choices: question.choices,
+      packId: question.packId,
+      packTitle: question.packTitle,
       correctChoiceId: isAnswerVisible(gameState.phase) ? question.correctChoiceId : null
     },
     answers: isAnswerVisible(gameState.phase) ? Object.fromEntries(gameState.answers) : {}
@@ -133,15 +220,100 @@ function getPublicRoomState(room) {
 function getPublicPlayerState(room, player) {
   const gameState = room.gameState;
   const answer = gameState.answers.get(player.id);
+  const rank = rankedPlayers(room).findIndex((ranked) => ranked.id === player.id) + 1;
   return {
     ...getPublicRoomState(room),
     me: {
       id: player.id,
       name: player.name,
       score: player.score,
+      rank,
       answer: answer || null
     }
   };
+}
+
+function defaultSettings() {
+  return sanitizeSettings({
+    selectedPackIds: questionPacks.filter((pack) => pack.enabledByDefault).map((pack) => pack.id),
+    questionCount: DEFAULT_QUESTION_COUNT,
+    questionSeconds: DEFAULT_QUESTION_SECONDS
+  });
+}
+
+function sanitizeSettings(settings) {
+  const enabledIds = new Set(questionPacks.map((pack) => pack.id));
+  const selectedPackIds = [...new Set(settings.selectedPackIds || [])].filter((id) => enabledIds.has(id));
+  return {
+    selectedPackIds: selectedPackIds.length > 0 ? selectedPackIds : [questionPacks[0].id],
+    questionCount: clampNumber(settings.questionCount, 1, 20, DEFAULT_QUESTION_COUNT),
+    questionSeconds: clampNumber(settings.questionSeconds, 8, 60, DEFAULT_QUESTION_SECONDS)
+  };
+}
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(number)));
+}
+
+function buildQuestionSet(settings) {
+  const candidates = shuffle(availableQuestions(settings.selectedPackIds));
+  return candidates.slice(0, Math.min(settings.questionCount, candidates.length));
+}
+
+function availableQuestions(selectedPackIds) {
+  const selectedIds = new Set(selectedPackIds);
+  return questionPacks
+    .filter((pack) => selectedIds.has(pack.id))
+    .flatMap((pack) => {
+      return pack.questions.map((question) => ({
+        ...question,
+        id: `${pack.id}:${question.id}`,
+        packId: pack.id,
+        packTitle: pack.title
+      }));
+    });
+}
+
+function publicQuestionPacks(gameState) {
+  const selectedIds = new Set(gameState.settings.selectedPackIds);
+  return questionPacks.map(({ id, title, description, source, status, difficulty, tags, questions }) => ({
+    id,
+    title,
+    description,
+    source,
+    status,
+    difficulty,
+    tags,
+    questionCount: questions.length,
+    selected: selectedIds.has(id)
+  }));
+}
+
+function publicSettings(gameState, packs) {
+  const availableQuestionCount = packs
+    .filter((pack) => pack.selected)
+    .reduce((sum, pack) => sum + pack.questionCount, 0);
+
+  return {
+    ...gameState.settings,
+    availableQuestionCount
+  };
+}
+
+function rankedPlayers(room) {
+  return publicPlayers(room).sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+}
+
+function resetScores(room) {
+  for (const player of room.players.values()) {
+    player.score = 0;
+  }
+}
+
+function shuffle(items) {
+  return [...items].sort(() => Math.random() - 0.5);
 }
 
 function currentQuestion(room) {
