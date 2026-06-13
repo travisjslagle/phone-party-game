@@ -1,7 +1,15 @@
 import { generalTriviaPack1 } from "./packs/generalTriviaPack1.js";
+import { newGirlTriviaPack } from "./packs/newGirlTriviaPack.js";
+import { popCultureAndMorePack } from "./packs/popCultureAndMorePack.js";
+import { quizWhizPack } from "./packs/quizWhizPack.js";
+import { scienceTriviaPack } from "./packs/scienceTriviaPack.js";
 
 export const questionPacks = [
   generalTriviaPack1,
+  popCultureAndMorePack,
+  newGirlTriviaPack,
+  scienceTriviaPack,
+  quizWhizPack,
   {
     id: "starter-mix",
     title: "Starter Mix",

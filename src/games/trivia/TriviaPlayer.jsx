@@ -82,7 +82,7 @@ function FinalScores({ room }) {
       <p className="eyebrow">You finished #{room.me.rank}</p>
       <h1>Final Score</h1>
       <p className="score">{room.me.score}</p>
-      <PlayerList players={room.players} />
+      <PlayerList players={room.finalScores} />
       <p className="waiting">Waiting for the host to restart or return to the lobby.</p>
     </div>
   );
