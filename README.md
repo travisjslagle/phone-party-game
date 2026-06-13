@@ -39,16 +39,22 @@ The Socket.IO server runs on port `3001`.
 ## Current Prototype Loop
 
 1. Host creates a room.
-2. Players join with a room code or QR link.
-3. Host starts the game.
-4. Players submit one answer per question.
-5. Server locks answers and scores correct responses.
-6. Host advances through questions.
-7. Final scores are shown.
+2. Host chooses trivia question packs and round settings.
+3. Players join with a room code or QR link.
+4. Host starts the game.
+5. Players submit one answer per question.
+6. Server locks answers and scores correct responses.
+7. Host advances through questions.
+8. Final scores are shown.
+9. Host can restart a new round with the current players or return to the lobby.
 
 ## Notes
 
 Room state lives in memory, so restarting the server clears rooms. The player client stores a reconnect token in local storage so refreshes can reclaim the same player while the server is still running.
+
+Trivia question packs live in `server/games/trivia/questionPacks.js`. Packs include metadata such as source, status, difficulty, tags, and question count so they can be enabled, disabled, or themed from the host setup screen.
+
+The host screen includes a local Web Audio music loop. Browser rules require the host to turn music on with a click, and the volume preference is stored in local storage.
 
 ## Project Structure
 

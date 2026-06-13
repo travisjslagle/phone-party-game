@@ -1,5 +1,6 @@
 export function phaseLabel(phase) {
   return {
+    setup: "Setup",
     lobby: "Lobby",
     answering: "Question",
     reveal_answer: "Reveal",

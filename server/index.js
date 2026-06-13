@@ -45,11 +45,63 @@ io.on("connection", (socket) => {
     broadcastRoom(room);
   });
 
+  socket.on("host:updateSettings", ({ code, settings }) => {
+    const room = requireRoom(socket, code);
+    if (!canHost(socket, room)) return;
+
+    const result = gameFor(room).updateSettings(room, settings);
+    if (!result.ok) {
+      socket.emit("game:error", result.error);
+      return;
+    }
+
+    broadcastRoom(room);
+  });
+
+  socket.on("host:openLobby", ({ code }) => {
+    const room = requireRoom(socket, code);
+    if (!canHost(socket, room)) return;
+
+    const result = gameFor(room).openLobby(room);
+    if (!result.ok) {
+      socket.emit("game:error", result.error);
+      return;
+    }
+
+    broadcastRoom(room);
+  });
+
   socket.on("host:nextQuestion", ({ code }) => {
     const room = requireRoom(socket, code);
     if (!canHost(socket, room)) return;
 
     gameFor(room).nextQuestion(room, { scheduleReveal: scheduleReveal(room) });
+    broadcastRoom(room);
+  });
+
+  socket.on("host:restartRound", ({ code }) => {
+    const room = requireRoom(socket, code);
+    if (!canHost(socket, room)) return;
+
+    const result = gameFor(room).restartRound(room, { scheduleReveal: scheduleReveal(room) });
+    if (!result.ok) {
+      socket.emit("game:error", result.error);
+      return;
+    }
+
+    broadcastRoom(room);
+  });
+
+  socket.on("host:returnToLobby", ({ code }) => {
+    const room = requireRoom(socket, code);
+    if (!canHost(socket, room)) return;
+
+    const result = gameFor(room).returnToLobby(room);
+    if (!result.ok) {
+      socket.emit("game:error", result.error);
+      return;
+    }
+
     broadcastRoom(room);
   });
 
