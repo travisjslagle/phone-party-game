@@ -7,6 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "dev:client": "vite --host 0.0.0.0",
     "dev:server": "node --watch server/index.js",
+    "stop:server": "powershell -ExecutionPolicy Bypass -File scripts/stop-server.ps1",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"
   },

@@ -45,6 +45,7 @@ export function publicPlayers(room) {
     id,
     name,
     score,
-    connected
+    connected,
+    isHost: id === room.mobileHostPlayerId
   }));
 }

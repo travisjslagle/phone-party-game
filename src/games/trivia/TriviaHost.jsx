@@ -1,4 +1,5 @@
 import { QRCodeSVG } from "qrcode.react";
+import React from "react";
 import { socket } from "../../socket/socket";
 import { Countdown } from "../../shared/Countdown";
 import { PlayerList } from "../../shared/PlayerList";
@@ -91,40 +92,76 @@ function SetupPanel({ room }) {
 }
 
 function LobbyPanel({ room }) {
-  const joinUrl = `${window.location.origin}?room=${room.code}`;
+  const { joinUrl, alternateJoinUrls } = useJoinUrl(room.code);
   return (
-    <div className="lobby-layout">
-      <div>
-        <p className="room-code">{room.code}</p>
-        <p className="muted">Join at {joinUrl}</p>
-        <p className="round-summary">
-          {room.settings.questionCount} questions | {room.settings.questionSeconds}s each | {selectedPackNames(room)}
-        </p>
+    <div className="lobby-panel">
+      <div className="lobby-layout">
+        <div>
+          <p className="room-code">{room.code}</p>
+          <p className="muted">Join at {joinUrl}</p>
+          <p className="round-summary">
+            {room.settings.questionCount} questions | {room.settings.questionSeconds}s each | {selectedPackNames(room)}
+          </p>
+          {alternateJoinUrls.length > 0 && (
+            <div className="join-alternates">
+              <span>Other network links:</span>
+              {alternateJoinUrls.map((url) => (
+                <span key={url}>{url}</span>
+              ))}
+            </div>
+          )}
+        </div>
+        <QRCodeSVG value={joinUrl} size={180} />
       </div>
-      <QRCodeSVG value={joinUrl} size={180} />
+      <div className="setup-footer">
+        <button className="primary" disabled={room.players.length === 0} onClick={() => socket.emit("host:startGame", { code: room.code })}>
+          Start Game
+        </button>
+        <button className="secondary" onClick={() => socket.emit("host:returnToSetup", { code: room.code })}>
+          Back To Setup
+        </button>
+      </div>
     </div>
   );
 }
 
-function HostControls({ room }) {
-  if (room.phase === "lobby") {
-    return (
-      <div className="control-stack">
-        <button className="primary" disabled={room.players.length === 0} onClick={() => socket.emit("host:startGame", { code: room.code })}>
-          Start Game
-        </button>
-        <button className="secondary" onClick={() => socket.emit("host:returnToLobby", { code: room.code })}>
-          Refresh Lobby
-        </button>
-      </div>
-    );
-  }
+function useJoinUrl(roomCode) {
+  const [joinOrigin, setJoinOrigin] = React.useState(window.location.origin);
+  const [alternateOrigins, setAlternateOrigins] = React.useState([]);
 
+  React.useEffect(() => {
+    const host = window.location.hostname;
+    const isLocalHost = host === "localhost" || host === "127.0.0.1";
+    if (!isLocalHost) return;
+
+    const serverOrigin = `${window.location.protocol}//${host}:3001`;
+    fetch(`${serverOrigin}/network-info`)
+      .then((response) => response.json())
+      .then((networkInfo) => {
+        if (networkInfo.preferredOrigin) {
+          setJoinOrigin(networkInfo.preferredOrigin);
+        }
+        if (networkInfo.origins) {
+          setAlternateOrigins(networkInfo.origins.filter((origin) => origin !== networkInfo.preferredOrigin));
+        }
+      })
+      .catch(() => {
+        setJoinOrigin(window.location.origin);
+      });
+  }, []);
+
+  return {
+    joinUrl: `${joinOrigin}?room=${roomCode}`,
+    alternateJoinUrls: alternateOrigins.map((origin) => `${origin}?room=${roomCode}`)
+  };
+}
+
+function HostControls({ room }) {
   if (room.phase === "reveal_answer") {
     const isLast = room.currentQuestionIndex + 1 >= room.questionCount;
     return (
       <button className="primary" onClick={() => socket.emit("host:nextQuestion", { code: room.code })}>
-        {isLast ? "Show Final Scores" : "Next Question"}
+        {isLast ? "Skip To Final Scores" : "Skip Timer"}
       </button>
     );
   }
@@ -175,14 +212,14 @@ function QuestionPanel({ room }) {
     <div className="question-panel">
       <div className="question-meta">
         <span>Question {room.currentQuestionIndex + 1} / {room.questionCount}</span>
-        <Countdown deadline={room.deadline} />
+        <Countdown deadline={room.deadline} serverNow={room.serverNow} />
         <span>{room.answeredCount} / {room.players.filter((player) => player.connected).length} answered</span>
       </div>
       {room.question?.packTitle && <p className="question-pack-note">From {room.question.packTitle}</p>}
       <h1>{room.question?.prompt}</h1>
       <div className="choice-grid">
         {room.question?.choices.map((choice) => (
-          <div key={choice.id} className={choice.id === correctChoiceId ? "choice correct" : "choice"}>
+          <div key={choice.id} className={`choice choice-${choice.id.toLowerCase()} ${choice.id === correctChoiceId ? "correct" : ""}`}>
             <strong>{choice.id}</strong>
             <span>{choice.text}</span>
           </div>

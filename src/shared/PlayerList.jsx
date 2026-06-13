@@ -1,5 +1,5 @@
 export function PlayerList({ players }) {
-  const ranked = [...players].sort((a, b) => b.score - a.score);
+  const ranked = [...players].sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
   return (
     <div className="player-list">
       <h2>Players</h2>
