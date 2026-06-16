@@ -83,7 +83,21 @@ function FinalScores({ room }) {
       <h1>Final Score</h1>
       <p className="score">{room.me.score}</p>
       <PlayerList players={room.finalScores} />
-      <p className="waiting">Waiting for the host to restart or return to the lobby.</p>
+      {room.me.isHost ? <PhoneFinalControls room={room} /> : <p className="waiting">Waiting for the host to restart or return to the lobby.</p>}
+    </div>
+  );
+}
+
+function PhoneFinalControls({ room }) {
+  return (
+    <div className="phone-host-controls">
+      <p className="waiting">Choose what happens next.</p>
+      <button className="primary" onClick={() => socket.emit("player:restartRound", { code: room.code, playerId: room.me.id })}>
+        Restart Round
+      </button>
+      <button className="secondary" onClick={() => socket.emit("player:returnToLobby", { code: room.code, playerId: room.me.id })}>
+        Back To Lobby
+      </button>
     </div>
   );
 }

@@ -185,6 +185,32 @@ io.on("connection", (socket) => {
     broadcastRoom(room);
   });
 
+  socket.on("player:restartRound", ({ code, playerId }) => {
+    const room = requireRoom(socket, code, "player:error");
+    if (!room || !canMobileHost(room, playerId)) return;
+
+    const result = gameFor(room).restartRound(room, { scheduleReveal: scheduleReveal(room) });
+    if (!result.ok) {
+      socket.emit("player:error", result.error);
+      return;
+    }
+
+    broadcastRoom(room);
+  });
+
+  socket.on("player:returnToLobby", ({ code, playerId }) => {
+    const room = requireRoom(socket, code, "player:error");
+    if (!room || !canMobileHost(room, playerId)) return;
+
+    const result = gameFor(room).returnToLobby(room);
+    if (!result.ok) {
+      socket.emit("player:error", result.error);
+      return;
+    }
+
+    broadcastRoom(room);
+  });
+
   socket.on("player:submitAnswer", ({ code, playerId, choiceId }) => {
     const room = requireRoom(socket, code, "player:error");
     if (!room) return;

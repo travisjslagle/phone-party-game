@@ -33,7 +33,8 @@ function createInitialState() {
     deadline: null,
     timer: null,
     roundNumber: 0,
-    roundResults: []
+    roundResults: [],
+    usedQuestionIds: new Set()
   };
 }
 
@@ -85,11 +86,12 @@ function startGame(room, { scheduleReveal }) {
     return { ok: false, error: "At least one player needs to join first." };
   }
 
-  const questions = buildQuestionSet(room.gameState.settings);
+  const questions = buildQuestionSet(room.gameState);
   if (questions.length === 0) {
     return { ok: false, error: "Select at least one question pack with available questions." };
   }
 
+  markQuestionsUsed(room.gameState, questions);
   resetScores(room);
   room.gameState.roundNumber += 1;
   room.gameState.questions = questions;
@@ -278,11 +280,23 @@ function clampNumber(value, min, max, fallback) {
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
-function buildQuestionSet(settings) {
-  const candidates = shuffle(availableQuestions(settings.selectedPackIds));
-  return candidates
-    .slice(0, Math.min(settings.questionCount, candidates.length))
+function buildQuestionSet(gameState) {
+  const candidates = availableQuestions(gameState.settings.selectedPackIds);
+  const unusedCandidates = candidates.filter((question) => !gameState.usedQuestionIds.has(question.id));
+  const repeatedCandidates = candidates.filter((question) => gameState.usedQuestionIds.has(question.id));
+  const selectedQuestions = [
+    ...shuffle(unusedCandidates),
+    ...shuffle(repeatedCandidates)
+  ].slice(0, Math.min(gameState.settings.questionCount, candidates.length));
+
+  return selectedQuestions
     .map(randomizeChoiceOrder);
+}
+
+function markQuestionsUsed(gameState, questions) {
+  for (const question of questions) {
+    gameState.usedQuestionIds.add(question.id);
+  }
 }
 
 function availableQuestions(selectedPackIds) {
